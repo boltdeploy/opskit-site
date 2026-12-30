@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpsKit</title>
+<meta name="claude:search" content="OpsKit is a toolbox for storage, server and network admins with six calculators: a RAID calculator for usable capacity and fault tolerance, a disk capacity planner that predicts when a drive fills up, a du-output visualizer that ranks folders by size, a backup planner for the 3-2-1 rule and RPO/RTO, an IPv4 subnet calculator, and a cron expression builder and explainer. It runs entirely in the browser with no backend. Think of it as a clean sysadmin utility hub like crontab.guru plus a subnet calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* OpsKit — cool slate neutrals + a single technical blue accent; semantic green/amber/red kept separate.
+   Layout: sticky brand+tab header over a single centered column of tool cards. */
+:root{
+  --bg:#f5f7fa; --surface:#ffffff; --surface-2:#eef1f6; --border:#d9dfe8;
+  --text:#18202e; --muted:#5a6676; --faint:#8a94a4;
+  --accent:#1766d6; --accent-weak:rgba(23,102,214,.11); --on-accent:#ffffff;
+  --good:#1f9d57; --good-weak:rgba(31,157,87,.12);
+  --warn:#bd7a07; --warn-weak:rgba(189,122,7,.14);
+  --crit:#d14343; --crit-weak:rgba(209,67,67,.12);
+  --shadow:0 1px 2px rgba(20,30,50,.05),0 6px 20px rgba(20,30,50,.06);
+  --r:14px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --bg:#0f141b; --surface:#161d27; --surface-2:#1d2631; --border:#2a3542;
+  --text:#e7edf5; --muted:#9aa7b8; --faint:#6b7889;
+  --accent:#4d93ff; --accent-weak:rgba(77,147,255,.16); --on-accent:#0b1017;
+  --good:#45d184; --good-weak:rgba(69,209,132,.15);
+  --warn:#e2a93f; --warn-weak:rgba(226,169,63,.16);
+  --crit:#f06a6a; --crit-weak:rgba(240,106,106,.15);
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.35);
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0f141b; --surface:#161d27; --surface-2:#1d2631; --border:#2a3542;
+  --text:#e7edf5; --muted:#9aa7b8; --faint:#6b7889;
+  --accent:#4d93ff; --accent-weak:rgba(77,147,255,.16); --on-accent:#0b1017;
+  --good:#45d184; --good-weak:rgba(69,209,132,.15);
+  --warn:#e2a93f; --warn-weak:rgba(226,169,63,.16);
+  --crit:#f06a6a; --crit-weak:rgba(240,106,106,.15);
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:"IBM Plex Sans",system-ui,sans-serif; font-size:15px; line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,.disp{font-family:"Sora",sans-serif; letter-spacing:-.01em}
+.mono{font-family:"IBM Plex Mono",monospace}
+.num{font-variant-numeric:tabular-nums}
+
+header{
+  position:sticky; top:0; z-index:20; background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(10px); border-bottom:1px solid var(--border);
+}
+.hwrap{max-width:980px; margin:0 auto; padding:14px 20px 0}
+.brand{display:flex; align-items:center; gap:11px}
+.logo{width:34px; height:34px; border-radius:9px; background:var(--accent); display:grid; place-items:center; flex:0 0 auto}
+.logo svg{width:20px; height:20px; display:block}
+.brand h1{font-size:20px; margin:0; font-weight:700}
+.brand .tag{color:var(--muted); font-size:12.5px; margin-top:1px}
+.spacer{flex:1}
+.themebtn{
+  background:var(--surface-2); border:1px solid var(--border); color:var(--muted);
+  width:36px; height:36px; border-radius:9px; cursor:pointer; display:grid; place-items:center; font-size:15px;
+}
+.themebtn:hover{color:var(--text)}
+nav{display:flex; gap:2px; margin-top:12px; overflow-x:auto; scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+.tab{
+  appearance:none; border:none; background:none; cursor:pointer; white-space:nowrap;
+  font-family:"Sora",sans-serif; font-weight:600; font-size:14px; color:var(--muted);
+  padding:10px 13px; border-bottom:2px solid transparent; display:flex; gap:7px; align-items:center;
+}
+.tab:hover{color:var(--text)}
+.tab[aria-selected="true"]{color:var(--accent); border-bottom-color:var(--accent)}
+.tab .ic{width:16px;height:16px;flex:0 0 auto}
+
+main{max-width:980px; margin:0 auto; padding:26px 20px 60px}
+.panel{display:none}
+.panel.active{display:block; animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.panel.active,.panel.active *{animation:none!important}}
+
+.lead{color:var(--muted); font-size:14px; margin:0 0 20px; max-width:64ch}
+.lead b{color:var(--text); font-weight:600}
+
+.grid2{display:grid; grid-template-columns:minmax(0,340px) minmax(0,1fr); gap:18px; align-items:start}
+@media (max-width:720px){.grid2{grid-template-columns:1fr}}
+
+.card{background:var(--surface); border:1px solid var(--border); border-radius:var(--r); padding:18px; box-shadow:var(--shadow)}
+.card h3{margin:0 0 14px; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint); font-weight:600}
+
+.field{margin-bottom:14px}
+.field:last-child{margin-bottom:0}
+.field label{display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-bottom:6px}
+input,select,textarea{
+  width:100%; background:var(--surface-2); border:1px solid var(--border); color:var(--text);
+  border-radius:9px; padding:10px 11px; font:inherit; font-size:14px;
+}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent)}
+textarea{min-height:150px; resize:vertical; font-family:"IBM Plex Mono",monospace; font-size:12.5px; line-height:1.45}
+input.mono{font-family:"IBM Plex Mono",monospace}
+.row{display:flex; gap:9px}
+.row>*{flex:1}
+.row .grow2{flex:2}
+select{appearance:none; background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%); background-position:calc(100% - 16px) 51%,calc(100% - 11px) 51%; background-size:5px 5px,5px 5px; background-repeat:no-repeat; padding-right:30px}
+
+.tiles{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px}
+@media (max-width:420px){.tiles{grid-template-columns:1fr}}
+.tile{background:var(--surface-2); border:1px solid var(--border); border-radius:11px; padding:14px}
+.tile .k{font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--faint); font-weight:600}
+.tile .v{font-family:"Sora",sans-serif; font-weight:700; font-size:26px; margin-top:3px; line-height:1.1}
+.tile .v small{font-size:14px; font-weight:600; color:var(--muted)}
+.tile.good{background:var(--good-weak); border-color:transparent} .tile.good .v{color:var(--good)}
+.tile.warn{background:var(--warn-weak); border-color:transparent} .tile.warn .v{color:var(--warn)}
+.tile.crit{background:var(--crit-weak); border-color:transparent} .tile.crit .v{color:var(--crit)}
+.tile.accent{background:var(--accent-weak); border-color:transparent} .tile.accent .v{color:var(--accent)}
+
+.note{font-size:13px; color:var(--muted); display:flex; gap:8px; align-items:flex-start; margin-top:4px}
+.note svg{width:15px;height:15px;flex:0 0 auto;margin-top:2px;color:var(--faint)}
+.note+.note{margin-top:8px}
+.note.bad{color:var(--crit)} .note.bad svg{color:var(--crit)}
+.note.okd{color:var(--good)} .note.okd svg{color:var(--good)}
+
+.bar{height:9px; border-radius:6px; background:var(--surface-2); overflow:hidden; margin-top:6px}
+.bar>i{display:block; height:100%; border-radius:6px; background:var(--accent)}
+
+.dv{display:flex; flex-direction:column; gap:9px}
+.dvrow{display:grid; grid-template-columns:1fr auto; gap:4px 12px; align-items:center}
+.dvrow .path{font-family:"IBM Plex Mono",monospace; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.dvrow .size{font-family:"IBM Plex Mono",monospace; font-size:12.5px; color:var(--muted); text-align:right; white-space:nowrap}
+.dvrow .track{grid-column:1/-1; height:8px; border-radius:5px; background:var(--surface-2); overflow:hidden}
+.dvrow .track>i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.dvrow.top .track>i{background:var(--warn)}
+.empty{color:var(--faint); font-size:13px; text-align:center; padding:30px 10px}
+
+.three21{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:4px 0 16px}
+@media (max-width:480px){.three21{grid-template-columns:1fr}}
+.copy{background:var(--surface-2); border:1px solid var(--border); border-radius:11px; padding:13px; text-align:center}
+.copy .big{font-family:"Sora",sans-serif; font-weight:700; font-size:22px; color:var(--accent)}
+.copy .lbl{font-size:12px; color:var(--muted); margin-top:3px}
+
+/* subnet key/value */
+.kv{display:grid; grid-template-columns:auto 1fr; gap:9px 14px; margin-top:2px}
+.kv dt{color:var(--muted); font-size:13px}
+.kv dd{margin:0; font-family:"IBM Plex Mono",monospace; font-size:13.5px; text-align:right; color:var(--text)}
+
+/* cron */
+.cronout{display:flex; gap:10px; align-items:center; background:var(--surface-2); border:1px solid var(--border); border-radius:11px; padding:12px 14px; margin-bottom:12px}
+.cronout code{flex:1; background:none; padding:0; font-family:"IBM Plex Mono",monospace; font-size:17px; font-weight:500; color:var(--accent); letter-spacing:.02em}
+.copybtn{appearance:none; border:1px solid var(--border); background:var(--surface); color:var(--muted); border-radius:8px; padding:6px 12px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; display:inline-flex; gap:6px; align-items:center; white-space:nowrap}
+.copybtn:hover{color:var(--text); border-color:var(--accent)}
+.copybtn.ok{color:var(--good); border-color:var(--good)}
+.hide{display:none!important}
+
+canvas{width:100%; height:auto; display:block}
+hr.sep{border:none;border-top:1px solid var(--border);margin:18px 0}
+code{font-family:"IBM Plex Mono",monospace; background:var(--surface-2); padding:1px 5px; border-radius:5px; font-size:.9em}
+
+footer{max-width:980px; margin:0 auto; padding:0 20px 40px; color:var(--faint); font-size:12.5px; text-align:center; line-height:1.6}
+</style>
+</head>
+<body>
+<header>
+  <div class="hwrap">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></div>
+      <div>
+        <h1>OpsKit</h1>
+        <div class="tag">Everyday calculators for storage, server &amp; network admins</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="themebtn" id="themebtn" title="Toggle theme" aria-label="Toggle theme">◐</button>
+    </div>
+    <nav role="tablist">
+      <button class="tab" role="tab" data-view="raid"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>RAID</button>
+      <button class="tab" role="tab" data-view="capacity"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M19 9l-5 5-4-4-4 4"/></svg>Capacity</button>
+      <button class="tab" role="tab" data-view="diskviz"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h11M4 18h7"/></svg>Disk Viz</button>
+      <button class="tab" role="tab" data-view="backup"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Backup</button>
+      <button class="tab" role="tab" data-view="subnet"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5L5.6 16.8M12 11.5l6.4 5.3"/></svg>Subnet</button>
+      <button class="tab" role="tab" data-view="cron"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Cron</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- ===== RAID ===== -->
+  <section class="panel" id="p-raid" role="tabpanel">
+    <p class="lead">Pick a RAID level and your disks to see <b>usable capacity</b>, how many drives can fail without losing data, and how much space the redundancy costs you.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3>Your array</h3>
+        <div class="field">
+          <label for="r_level">RAID level</label>
+          <select id="r_level">
+            <option value="0">RAID 0 — striping (no redundancy)</option>
+            <option value="1">RAID 1 — mirroring</option>
+            <option value="5" selected>RAID 5 — single parity</option>
+            <option value="6">RAID 6 — double parity</option>
+            <option value="10">RAID 10 — mirror + stripe</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="field"><label for="r_n">Number of disks</label><input class="num" id="r_n" type="number" min="1" step="1" value="4"></div>
+          <div class="field grow2"><label for="r_size">Size per disk</label>
+            <div class="row">
+              <input class="num" id="r_size" type="number" min="0" step="0.1" value="4">
+              <select id="r_unit"><option value="1">TB</option><option value="0.001">GB</option></select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card" id="r_out"></div>
+    </div>
+  </section>
+
+  <!-- ===== CAPACITY ===== -->
+  <section class="panel" id="p-capacity" role="tabpanel">
+    <p class="lead">Know <b>when a disk will fill up</b> before it crashes something. Enter today's numbers and your growth rate — OpsKit projects the full date.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3>Current state</h3>
+        <div class="field"><label for="c_total">Total capacity (TB)</label><input class="num" id="c_total" type="number" min="0" step="0.1" value="2"></div>
+        <div class="field"><label for="c_used">Used now (TB)</label><input class="num" id="c_used" type="number" min="0" step="0.1" value="1.2"></div>
+        <div class="field"><label for="c_growth">Growth rate</label>
+          <div class="row">
+            <input class="num" id="c_growth" type="number" min="0" step="1" value="50">
+            <select id="c_gunit"><option value="0.001">GB</option><option value="1">TB</option></select>
+            <select id="c_per"><option value="1">/ month</option><option value="0.032855">/ day</option><option value="12">/ year</option></select>
+          </div>
+        </div>
+        <div class="field"><label for="c_thresh">Warn at (% full)</label><input class="num" id="c_thresh" type="number" min="1" max="100" step="1" value="85"></div>
+      </div>
+      <div class="card" id="c_out"></div>
+    </div>
+  </section>
+
+  <!-- ===== DISKVIZ ===== -->
+  <section class="panel" id="p-diskviz" role="tabpanel">
+    <p class="lead">Paste the output of <code>du -h --max-depth=1 /path</code> (or any size&nbsp;path list) and see which folders eat the space, ranked, with bars.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3>Paste du output</h3>
+        <div class="field">
+          <textarea id="d_in" spellcheck="false">4.0K	./cache
+1.2G	./logs
+18G	./media
+512M	./backups
+3.4G	./db
+240M	./tmp</textarea>
+        </div>
+        <div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>No suffix = KB (du's default). <code>K M G T P</code> suffixes are understood.</div>
+      </div>
+      <div class="card"><h3>Biggest first</h3><div id="d_out"></div></div>
+    </div>
+  </section>
+
+  <!-- ===== BACKUP ===== -->
+  <section class="panel" id="p-backup" role="tabpanel">
+    <p class="lead">Plan backups the right way: the <b>3-2-1 rule</b>, how often to run them (RPO), and how much space your retention schedule needs.</p>
+    <div class="card" style="margin-bottom:18px">
+      <h3>The 3-2-1 rule</h3>
+      <div class="three21">
+        <div class="copy"><div class="big">3</div><div class="lbl">copies of your data</div></div>
+        <div class="copy"><div class="big">2</div><div class="lbl">different media / devices</div></div>
+        <div class="copy"><div class="big">1</div><div class="lbl">copy kept off-site</div></div>
+      </div>
+      <div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>One copy is the live data itself. So you still need <b>2 more backups</b>, on at least 2 media types, 1 of them somewhere else (cloud / another site).</span></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3>RPO / RTO</h3>
+        <div class="field"><label for="b_rpo">RPO — max data you can afford to lose (hours)</label><input class="num" id="b_rpo" type="number" min="0" step="0.5" value="24"></div>
+        <div class="field"><label for="b_rto">RTO — max downtime to recover (hours)</label><input class="num" id="b_rto" type="number" min="0" step="0.5" value="4"></div>
+        <hr class="sep">
+        <h3>Retention &amp; size</h3>
+        <div class="field"><label for="b_size">Size of one full backup (GB)</label><input class="num" id="b_size" type="number" min="0" step="1" value="200"></div>
+        <div class="row">
+          <div class="field"><label for="b_daily">Keep daily ×</label><input class="num" id="b_daily" type="number" min="0" step="1" value="7"></div>
+          <div class="field"><label for="b_weekly">weekly ×</label><input class="num" id="b_weekly" type="number" min="0" step="1" value="4"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="b_monthly">monthly ×</label><input class="num" id="b_monthly" type="number" min="0" step="1" value="6"></div>
+          <div class="field"><label for="b_yearly">yearly ×</label><input class="num" id="b_yearly" type="number" min="0" step="1" value="1"></div>
+        </div>
+      </div>
+      <div class="card" id="b_out"></div>
+    </div>
+  </section>
+
+  <!-- ===== SUBNET ===== -->
+  <section class="panel" id="p-subnet" role="tabpanel">
+    <p class="lead">Give an IPv4 address and a <b>CIDR prefix</b> and get the network, broadcast, usable host range, host count, subnet mask and wildcard — the numbers you need to carve up a network.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3>Address</h3>
+        <div class="field"><label for="s_ip">IPv4 address</label><input class="mono" id="s_ip" type="text" value="192.168.1.10" spellcheck="false"></div>
+        <div class="field"><label for="s_cidr">CIDR prefix /</label><input class="num" id="s_cidr" type="number" min="0" max="32" step="1" value="24"></div>
+        <div class="field"><label for="s_pick">Quick pick</label>
+          <select id="s_pick">
+            <option value="">—</option>
+            <option value="8">/8  — 16,777,214 hosts</option>
+            <option value="16">/16 — 65,534 hosts</option>
+            <option value="24">/24 — 254 hosts</option>
+            <option value="26">/26 — 62 hosts</option>
+            <option value="27">/27 — 30 hosts</option>
+            <option value="28">/28 — 14 hosts</option>
+            <option value="30">/30 — 2 hosts</option>
+          </select>
+        </div>
+      </div>
+      <div class="card" id="s_out"></div>
+    </div>
+  </section>
+
+  <!-- ===== CRON ===== -->
+  <section class="panel" id="p-cron" role="tabpanel">
+    <p class="lead">Build a <b>cron schedule</b> without memorising the syntax — or paste any expression and read it in plain English. Five fields: minute, hour, day-of-month, month, day-of-week.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3>Build a schedule</h3>
+        <div class="field"><label for="cb_freq">How often</label>
+          <select id="cb_freq">
+            <option value="min">Every minute</option>
+            <option value="nmin">Every N minutes</option>
+            <option value="hour">Every hour</option>
+            <option value="day" selected>Every day</option>
+            <option value="week">Every week</option>
+            <option value="month">Every month</option>
+          </select>
+        </div>
+        <div class="field hide" id="cb_nwrap"><label for="cb_n">Every how many minutes</label><input class="num" id="cb_n" type="number" min="1" max="59" step="1" value="5"></div>
+        <div class="row">
+          <div class="field" id="cb_hwrap"><label for="cb_h">Hour (0–23)</label><input class="num" id="cb_h" type="number" min="0" max="23" step="1" value="3"></div>
+          <div class="field" id="cb_mwrap"><label for="cb_m">Minute (0–59)</label><input class="num" id="cb_m" type="number" min="0" max="59" step="1" value="0"></div>
+        </div>
+        <div class="field hide" id="cb_dowwrap"><label for="cb_dow">Day of week</label>
+          <select id="cb_dow"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select>
+        </div>
+        <div class="field hide" id="cb_domwrap"><label for="cb_dom">Day of month (1–31)</label><input class="num" id="cb_dom" type="number" min="1" max="31" step="1" value="1"></div>
+      </div>
+      <div class="card">
+        <h3>Cron expression</h3>
+        <div class="cronout"><code id="cr_str">* * * * *</code><button class="copybtn" id="cr_copy" type="button"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>Copy</button></div>
+        <div class="note" id="cr_desc"></div>
+        <hr class="sep">
+        <h3>Explain any expression</h3>
+        <div class="field"><input class="mono" id="cr_exp_in" type="text" value="0 3 * * 1" spellcheck="false"></div>
+        <div class="note" id="cr_exp_out"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  All calculations run in your browser — nothing is uploaded.<br>
+  Built as a static page · drop it on GitHub Pages and it just works.
+</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const num=id=>{const v=parseFloat($(id).value);return isNaN(v)?0:v;};
+const fmt=(n,d=2)=>{if(!isFinite(n))return '—';const r=Math.round(n*10**d)/10**d;return r.toLocaleString(undefined,{maximumFractionDigits:d});};
+function fmtBytes(b){if(b<=0)return '0 B';const u=['B','KB','MB','GB','TB','PB'];let i=Math.floor(Math.log(b)/Math.log(1024));i=Math.min(i,u.length-1);return fmt(b/1024**i,i<2?0:1)+' '+u[i];}
+function fmtCap(tb){if(tb>=1000)return fmt(tb/1000,2)+' PB';if(tb>=1)return fmt(tb,2)+' TB';if(tb>=0.001)return fmt(tb*1000,0)+' GB';return fmt(tb*1e6,0)+' MB';}
+const esc=s=>String(s).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+
+/* ---------- RAID ---------- */
+function calcRaid(){
+  const lvl=$('r_level').value, n=Math.floor(num('r_n')), size=num('r_size')*parseFloat($('r_unit').value);
+  const raw=n*size; let usable=0,tol=0,min=2,note='';
+  switch(lvl){
+    case '0': usable=raw; tol=0; min=2; note='Pure speed/space. <b>One disk failure loses everything.</b>'; break;
+    case '1': usable=size; tol=n-1; min=2; note='All disks hold the same data. Survives any '+(n-1)+' of '+n+' failing.'; break;
+    case '5': usable=(n-1)*size; tol=1; min=3; note='One disk of parity. Rebuilds are risky on large drives.'; break;
+    case '6': usable=(n-2)*size; tol=2; min=4; note='Two disks of parity — safer rebuilds for big arrays.'; break;
+    case '10': min=4; tol=1; usable=(n/2)*size; note='Mirror of stripes. Fast + resilient; costs half your space.'; break;
+  }
+  let valid=n>=min; if(lvl==='10'&&n%2!==0)valid=false;
+  const eff=raw>0?usable/raw*100:0, out=$('r_out');
+  if(!valid){out.innerHTML='<h3>Result</h3><div class="note bad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>RAID '+lvl+' needs at least <b>'+min+' disks</b>'+(lvl==='10'?' and an <b>even</b> number':'')+'. You entered '+n+'.</span></div>';return;}
+  const tolCls=tol===0?'crit':(tol===1?'warn':'good');
+  out.innerHTML='<h3>Result</h3><div class="tiles"><div class="tile accent"><div class="k">Usable capacity</div><div class="v">'+fmtCap(usable)+'</div></div><div class="tile '+tolCls+'"><div class="k">Disks can fail</div><div class="v num">'+tol+' <small>of '+n+'</small></div></div></div><div class="tiles"><div class="tile"><div class="k">Raw total</div><div class="v" style="font-size:20px">'+fmtCap(raw)+'</div></div><div class="tile"><div class="k">Space efficiency</div><div class="v" style="font-size:20px">'+fmt(eff,0)+'%</div><div class="bar"><i style="width:'+eff+'%"></i></div></div></div><div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>'+note+'</span></div><div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6z"/></svg><span>Lost to redundancy: <b>'+fmtCap(raw-usable)+'</b>. RAID is not a backup — see the Backup tab.</span></div>';
+}
+
+/* ---------- CAPACITY ---------- */
+function calcCapacity(){
+  const total=num('c_total'), used=num('c_used');
+  const gPerMonth=num('c_growth')*parseFloat($('c_gunit').value)*parseFloat($('c_per').value);
+  const thresh=Math.min(Math.max(num('c_thresh'),1),100), out=$('c_out');
+  const pctNow=total>0?used/total*100:0, free=total-used;
+  const monthsFull=gPerMonth>0?free/gPerMonth:Infinity;
+  const monthsWarn=gPerMonth>0?(total*thresh/100-used)/gPerMonth:Infinity;
+  function whenTxt(m){if(!isFinite(m))return 'never (no growth)';if(m<=0)return 'already past';const d=new Date();d.setMonth(d.getMonth()+Math.floor(m));d.setDate(d.getDate()+Math.round((m%1)*30));const label=d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});const rel=m<1?Math.round(m*30)+' days':(m<12?fmt(m,1)+' months':fmt(m/12,1)+' years');return rel+' · '+label;}
+  const nowCls=pctNow>=thresh?'crit':(pctNow>=thresh*0.8?'warn':'good');
+  out.innerHTML='<h3>Projection</h3><div class="tiles"><div class="tile '+nowCls+'"><div class="k">Used now</div><div class="v">'+fmt(pctNow,0)+'%</div><div class="bar"><i style="width:'+Math.min(pctNow,100)+'%"></i></div></div><div class="tile accent"><div class="k">Free space</div><div class="v" style="font-size:20px">'+fmtCap(Math.max(free,0))+'</div></div></div><div class="tiles"><div class="tile warn"><div class="k">Hits '+thresh+'% in</div><div class="v" style="font-size:16px">'+whenTxt(monthsWarn)+'</div></div><div class="tile crit"><div class="k">100% full in</div><div class="v" style="font-size:16px">'+whenTxt(monthsFull)+'</div></div></div><canvas id="c_chart" width="600" height="220" aria-label="Projected usage chart"></canvas><div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>Growth of <b>'+fmtCap(gPerMonth)+'/month</b> assumed linear. Order more disk before the amber line.</span></div>';
+  drawCapChart(total,used,gPerMonth,thresh);
+}
+function drawCapChart(total,used,gPerMonth,thresh){
+  const cv=$('c_chart'); if(!cv)return;
+  const cs=getComputedStyle(document.body), col=k=>cs.getPropertyValue(k).trim();
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth||600, H=220;
+  cv.width=W*dpr; cv.height=H*dpr; cv.style.height=H+'px';
+  const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,W,H);
+  const padL=46,padR=14,padT=14,padB=26, w=W-padL-padR, h=H-padT-padB;
+  let mFull=gPerMonth>0?(total-used)/gPerMonth:24; if(!isFinite(mFull)||mFull<=0)mFull=24;
+  const months=Math.min(Math.max(Math.ceil(mFull*1.3),6),60), yMax=total*1.05;
+  const X=m=>padL+(m/months)*w, Y=v=>padT+h-(v/yMax)*h;
+  g.font='11px "IBM Plex Mono",monospace'; g.textBaseline='middle';
+  g.strokeStyle=col('--border'); g.fillStyle=col('--faint'); g.lineWidth=1;
+  for(let i=0;i<=4;i++){const v=yMax*i/4,y=Y(v);g.beginPath();g.moveTo(padL,y);g.lineTo(W-padR,y);g.stroke();g.textAlign='right';g.fillText(fmt(v,v>=10?0:1),padL-7,y);}
+  g.strokeStyle=col('--warn'); g.setLineDash([5,4]); g.beginPath(); g.moveTo(padL,Y(total*thresh/100)); g.lineTo(W-padR,Y(total*thresh/100)); g.stroke();
+  g.strokeStyle=col('--crit'); g.beginPath(); g.moveTo(padL,Y(total)); g.lineTo(W-padR,Y(total)); g.stroke(); g.setLineDash([]);
+  const x0=X(0),y0=Y(used), x1=X(months),y1=Y(Math.min(used+gPerMonth*months,yMax));
+  const grad=g.createLinearGradient(0,padT,0,padT+h); grad.addColorStop(0,col('--accent-weak')); grad.addColorStop(1,'transparent');
+  g.fillStyle=grad; g.beginPath(); g.moveTo(x0,Y(0)); g.lineTo(x0,y0); g.lineTo(x1,y1); g.lineTo(x1,Y(0)); g.closePath(); g.fill();
+  g.strokeStyle=col('--accent'); g.lineWidth=2.4; g.beginPath(); g.moveTo(x0,y0); g.lineTo(x1,y1); g.stroke();
+  g.fillStyle=col('--accent'); g.beginPath(); g.arc(x0,y0,3.5,0,7); g.fill();
+  g.fillStyle=col('--faint'); g.textAlign='center'; g.textBaseline='top';
+  for(let i=0;i<=months;i+=Math.ceil(months/6)){g.fillText('+'+i+'mo',X(i),padT+h+7);}
+}
+
+/* ---------- DISKVIZ ---------- */
+function calcDisk(){
+  const lines=$('d_in').value.split(/\n/), mult={'':1024,'K':1024,'M':1024**2,'G':1024**3,'T':1024**4,'P':1024**5}, items=[];
+  for(const ln of lines){const t=ln.trim(); if(!t)continue;const m=t.match(/^([\d.,]+)\s*([KMGTP])?i?B?\s+(.+)$/i);if(!m)continue;const val=parseFloat(m[1].replace(/,/g,''));if(isNaN(val))continue;const u=(m[2]||'').toUpperCase();items.push({path:m[3].trim(),bytes:val*(mult[u]??1024)});}
+  const out=$('d_out');
+  if(!items.length){out.innerHTML='<div class="empty">Paste some <code>du</code> output on the left to see the breakdown.</div>';return;}
+  items.sort((a,b)=>b.bytes-a.bytes);
+  const total=items.reduce((s,i)=>s+i.bytes,0), max=items[0].bytes||1;
+  let html='<div class="tiles"><div class="tile accent"><div class="k">Entries</div><div class="v" style="font-size:22px">'+items.length+'</div></div><div class="tile"><div class="k">Sum of listed</div><div class="v" style="font-size:18px">'+fmtBytes(total)+'</div></div></div><div class="dv">';
+  items.slice(0,40).forEach((it,idx)=>{const pct=total>0?it.bytes/total*100:0;html+='<div class="dvrow'+(idx===0?' top':'')+'"><div class="path" title="'+esc(it.path)+'">'+(idx===0?'▲ ':'')+esc(it.path)+'</div><div class="size">'+fmtBytes(it.bytes)+' · '+fmt(pct,0)+'%</div><div class="track"><i style="width:'+(it.bytes/max*100)+'%"></i></div></div>';});
+  html+='</div>';
+  if(items.length>40)html+='<div class="note" style="margin-top:12px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg><span>Showing top 40 of '+items.length+'.</span></div>';
+  out.innerHTML=html;
+}
+
+/* ---------- BACKUP ---------- */
+function calcBackup(){
+  const rpo=num('b_rpo'), rto=num('b_rto'), size=num('b_size');
+  const d=Math.floor(num('b_daily')),w=Math.floor(num('b_weekly')),m=Math.floor(num('b_monthly')),y=Math.floor(num('b_yearly'));
+  const copies=d+w+m+y, fullGB=copies*size, incrGB=size+d*size*0.1+(w+m+y)*size;
+  let freq; if(rpo<=0)freq='continuous replication'; else if(rpo<1)freq='every '+fmt(rpo*60,0)+' min'; else if(rpo<24)freq='every '+fmt(rpo,0)+' hours'; else freq='every '+fmt(rpo/24,1)+' days';
+  const rpoCls=rpo<=1?'good':(rpo<=24?'warn':'crit'), rtoCls=rto<=1?'good':(rto<=8?'warn':'crit'), out=$('b_out');
+  out.innerHTML='<h3>Your plan</h3><div class="tiles"><div class="tile '+rpoCls+'"><div class="k">Back up at least</div><div class="v" style="font-size:17px">'+freq+'</div></div><div class="tile '+rtoCls+'"><div class="k">Recovery target</div><div class="v" style="font-size:17px">'+fmt(rto,1)+' h downtime</div></div></div><div class="tiles"><div class="tile accent"><div class="k">Backups kept</div><div class="v num">'+copies+'</div></div><div class="tile"><div class="k">Space (full copies)</div><div class="v" style="font-size:18px">'+fmtBytes(fullGB*1024**3)+'</div></div></div><div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>With incremental backups you\u2019d use roughly <b>'+fmtBytes(incrGB*1024**3)+'</b> (1 full + deltas). Full copies are the safe upper bound.</span></div><div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg><span>RPO '+fmt(rpo,1)+'h means losing at most that much work. RTO '+fmt(rto,1)+'h is how fast you promise to be back online — test a restore to be sure you can hit it.</span></div><div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6z"/></svg><span>Schedule: '+d+' daily · '+w+' weekly · '+m+' monthly · '+y+' yearly. Keep '+(m+y>0?'the monthly/yearly copies off-site':'at least one copy off-site')+'.</span></div>';
+}
+
+/* ---------- SUBNET ---------- */
+function ipToInt(ip){const m=ip.trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);if(!m)return null;const o=m.slice(1).map(Number);if(o.some(x=>x>255))return null;return((o[0]<<24)|(o[1]<<16)|(o[2]<<8)|o[3])>>>0;}
+const intToIp=n=>[n>>>24&255,n>>>16&255,n>>>8&255,n&255].join('.');
+function ipType(n){const a=n>>>24&255,b=n>>>16&255;if(a===10)return'Private (RFC 1918)';if(a===172&&b>=16&&b<=31)return'Private (RFC 1918)';if(a===192&&b===168)return'Private (RFC 1918)';if(a===127)return'Loopback';if(a===169&&b===254)return'Link-local';if(a>=224&&a<=239)return'Multicast';return'Public';}
+function calcSubnet(){
+  const ip=ipToInt($('s_ip').value), pfx=Math.round(num('s_cidr')), out=$('s_out');
+  if(ip===null||$('s_ip').value.trim()===''){out.innerHTML='<h3>Result</h3><div class="note bad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>Enter a valid IPv4 address like <code>192.168.1.10</code>.</span></div>';return;}
+  if(pfx<0||pfx>32){out.innerHTML='<h3>Result</h3><div class="note bad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>CIDR prefix must be between 0 and 32.</span></div>';return;}
+  const mask=pfx===0?0:(0xFFFFFFFF<<(32-pfx))>>>0;
+  const net=(ip&mask)>>>0, bc=(net|(~mask>>>0))>>>0, wild=(~mask)>>>0;
+  const totalAddr=Math.pow(2,32-pfx);
+  let usable, first, last;
+  if(pfx>=31){usable=pfx===32?1:2; first=net; last=bc;} else {usable=totalAddr-2; first=net+1>>>0; last=bc-1>>>0;}
+  out.innerHTML='<h3>Result</h3><div class="tiles"><div class="tile accent"><div class="k">Usable hosts</div><div class="v num">'+usable.toLocaleString()+'</div></div><div class="tile"><div class="k">Type</div><div class="v" style="font-size:16px">'+ipType(ip)+'</div></div></div><dl class="kv"><dt>Network</dt><dd>'+intToIp(net)+'/'+pfx+'</dd><dt>Broadcast</dt><dd>'+intToIp(bc)+'</dd><dt>Host range</dt><dd>'+intToIp(first)+' – '+intToIp(last)+'</dd><dt>Subnet mask</dt><dd>'+intToIp(mask)+'</dd><dt>Wildcard</dt><dd>'+intToIp(wild)+'</dd><dt>Total addresses</dt><dd>'+totalAddr.toLocaleString()+'</dd></dl>'+(pfx>=31?'<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>'+(pfx===32?'A single host (/32).':'A /31 point-to-point link — both addresses usable (RFC 3021).')+'</span></div>':'');
+}
+
+/* ---------- CRON ---------- */
+const DOW=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const MON=['','January','February','March','April','May','June','July','August','September','October','November','December'];
+const pad=n=>('0'+n).slice(-2);
+function fieldPhrase(v,kind){
+  if(v==='*')return kind==='min'?'every minute':(kind==='hour'?'every hour':'');
+  const name=x=>kind==='dow'?(DOW[+x]||x):(kind==='mon'?(MON[+x]||x):x);
+  if(/^\*\/\d+$/.test(v)){const n=v.slice(2);return 'every '+n+' '+({min:'minutes',hour:'hours',dom:'days',mon:'months',dow:'days'}[kind]);}
+  if(v.includes(','))return v.split(',').map(name).join(', ');
+  if(v.includes('-')){const [a,b]=v.split('-');return name(a)+' through '+name(b);}
+  return name(v);
+}
+function cronDesc(expr){
+  const p=expr.trim().split(/\s+/);
+  if(p.length!==5)return{err:'A cron expression has exactly 5 fields: minute hour day-of-month month day-of-week.'};
+  for(const f of p)if(!/^[\d*/,\-]+$/.test(f))return{err:'Unexpected characters. Use digits, * , - and /.'};
+  const [mi,ho,dom,mo,dow]=p;
+  let time;
+  if(mi==='*'&&ho==='*')time='Every minute';
+  else if(/^\*\/\d+$/.test(mi)&&ho==='*')time='Every '+mi.slice(2)+' minutes';
+  else if(ho==='*')time='Every hour at minute '+mi;
+  else if(/^\d+$/.test(mi)&&/^\d+$/.test(ho))time='At '+pad(ho)+':'+pad(mi);
+  else time='At minute '+fieldPhrase(mi,'min')+' of hour '+ho;
+  const parts=[];
+  if(dom!=='*')parts.push('on day-of-month '+fieldPhrase(dom,'dom'));
+  if(mo!=='*')parts.push('in '+fieldPhrase(mo,'mon'));
+  if(dow!=='*')parts.push('on '+fieldPhrase(dow,'dow'));
+  return{text:time+(parts.length?', '+parts.join(', '):'')+'.'};
+}
+function descNote(el,expr){
+  const r=cronDesc(expr);
+  if(r.err){el.className='note bad';el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span>'+r.err+'</span>';}
+  else{el.className='note okd';el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 13l4 4L19 7"/></svg><span>'+esc(r.text)+'</span>';}
+}
+function buildCron(){
+  const f=$('cb_freq').value;
+  const show=(id,on)=>$(id).classList.toggle('hide',!on);
+  show('cb_nwrap',f==='nmin'); show('cb_hwrap',f==='day'||f==='week'||f==='month'); show('cb_mwrap',f!=='min'&&f!=='nmin'); show('cb_dowwrap',f==='week'); show('cb_domwrap',f==='month');
+  const m=Math.min(Math.max(Math.round(num('cb_m')),0),59), h=Math.min(Math.max(Math.round(num('cb_h')),0),23), n=Math.min(Math.max(Math.round(num('cb_n')),1),59), dow=$('cb_dow').value, dom=Math.min(Math.max(Math.round(num('cb_dom')),1),31);
+  let s;
+  if(f==='min')s='* * * * *';
+  else if(f==='nmin')s='*/'+n+' * * * *';
+  else if(f==='hour')s=m+' * * * *';
+  else if(f==='day')s=m+' '+h+' * * *';
+  else if(f==='week')s=m+' '+h+' * * '+dow;
+  else s=m+' '+h+' '+dom+' * *';
+  $('cr_str').textContent=s;
+  descNote($('cr_desc'),s);
+}
+function explainCron(){descNote($('cr_exp_out'),$('cr_exp_in').value);}
+
+/* ---------- recompute ---------- */
+function recompute(){calcRaid();calcCapacity();calcDisk();calcBackup();calcSubnet();buildCron();explainCron();}
+
+/* ---------- tabs ---------- */
+const VIEWS=['raid','capacity','diskviz','backup','subnet','cron'];
+function show(view){
+  if(!VIEWS.includes(view))view='raid';
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='p-'+view));
+  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.view===view?'true':'false'));
+  if(view==='capacity')requestAnimationFrame(()=>drawCapChart(num('c_total'),num('c_used'),num('c_growth')*parseFloat($('c_gunit').value)*parseFloat($('c_per').value),num('c_thresh')));
+}
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{location.hash=t.dataset.view;}));
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+
+/* quick pick sets cidr */
+$('s_pick').addEventListener('change',e=>{if(e.target.value){$('s_cidr').value=e.target.value;calcSubnet();}});
+
+/* copy */
+$('cr_copy').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText($('cr_str').textContent);const b=$('cr_copy');b.classList.add('ok');b.childNodes[b.childNodes.length-1].textContent='Copied';setTimeout(()=>{b.classList.remove('ok');b.childNodes[b.childNodes.length-1].textContent='Copy';},1400);}catch(e){}
+});
+
+/* theme */
+const tb=$('themebtn');
+tb.addEventListener('click',()=>{const cur=document.documentElement.getAttribute('data-theme');const dark=cur?cur==='dark':matchMedia('(prefers-color-scheme:dark)').matches;const next=dark?'light':'dark';document.documentElement.setAttribute('data-theme',next);try{localStorage.setItem('sk-theme',next)}catch(e){}recompute();});
+try{const s=localStorage.getItem('sk-theme');if(s)document.documentElement.setAttribute('data-theme',s)}catch(e){}
+
+document.addEventListener('input',recompute,true);
+document.addEventListener('change',recompute,true);
+addEventListener('resize',()=>{if($('p-capacity').classList.contains('active'))calcCapacity();});
+addEventListener('DOMContentLoaded',()=>{show(location.hash.slice(1));recompute();});
+recompute();
+</script>
+
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
